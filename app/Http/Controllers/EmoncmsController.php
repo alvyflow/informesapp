@@ -6,6 +6,7 @@ use App\Models\Calc;
 use App\Models\Emoncms;
 use Illuminate\Http\Request;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Support\Facades\Log;
 
 class EmoncmsController extends Controller
 {
@@ -30,27 +31,59 @@ class EmoncmsController extends Controller
             $matrizGenerada = $reportAnualModel->obtener_matriz_usuarios($url, ['id', 'name', 'tag']);
             ($mes == 0)
                 ?$datosTemporales = $calcModel->valores_energia($matrizGenerada, $anio, $identificador)
-                :$datosTemporales = $calcModel->valores_energia($matrizGenerada, $anio, $identificador, $mes);
+                :$datosTemporales = $calcModel->valores_energia_mensual($matrizGenerada, $anio, $mes);
             
             // Generar el PDF con los datos obtenidos
             $data_pdf = ['consumos' => $datosTemporales];
 
-            $pdf = Pdf::loadView('pdf.report', $data_pdf);
-    
-            return $pdf->download('itsolutionstuff.pdf');
+            try {
+                $filename = ($mes == 0) 
+                    ? "informe_comunidad_{$anio}.pdf"
+                    : "informe_comunidad_{$anio}_{$mes}.pdf";
+                
+                $pdf = Pdf::loadView('pdf.report', $data_pdf);
+                return $pdf->download($filename);
+            } catch (\Exception $pdfError) {
+                Log::error('Error en generación de PDF - create_report_temporal', [
+                    'mensaje' => $pdfError->getMessage(),
+                    'código' => $pdfError->getCode(),
+                    'archivo' => $pdfError->getFile(),
+                    'línea' => $pdfError->getLine(),
+                    'año' => $anio,
+                    'mes' => $mes
+                ]);
+                return response()->json([
+                    'error' => 'Error al generar el PDF. Por favor, intente nuevamente.',
+                    'detalles' => $pdfError->getMessage()
+                ], 500);
+            }
 
         }
         catch (\Exception $e) {
-            return "Error: " . $e->getMessage() .
-                " | Código: " . $e->getCode() .
-                " | Archivo: " . $e->getFile() .
-                " | Línea: " . $e->getLine() .
-                " | Traza: " . $e->getTraceAsString(); // Manejar errores
+            Log::error('Error en create_report_temporal', [
+                'mensaje' => $e->getMessage(),
+                'código' => $e->getCode(),
+                'archivo' => $e->getFile(),
+                'línea' => $e->getLine(),
+                'año' => $anio
+            ]);
+            return response()->json([
+                'error' => 'Error al procesar el informe.',
+                'detalles' => $e->getMessage()
+            ], 500);
         }
     }
 
-    public function create_report_temporal_user(Request $request)
+   public function create_report_temporal_user(Request $request)
     {
+        $request->validate([
+            'usuario' => 'required|string',
+            'anio'    => 'required|integer',
+            'mes'     => 'nullable|integer|min:0|max:12',
+        ]);
+
+        \Carbon\Carbon::setLocale('es');
+
         $anio = $request->anio;
         $mes = $request->mes ?? 0;
         $usuario = $request->usuario; // CUPS / tag
@@ -64,9 +97,8 @@ class EmoncmsController extends Controller
 
         try {
             $matriz = $emon->obtener_matriz_usuarios($url, ['id', 'name', 'tag']);
-            dd($usuario);
 
-            // 🔥 SI ES ANUAL → mensualizado
+            // 🔥 SI ES ANUAL → mensualizado (12 filas)
             if ($identificador === 'anual') {
                 $datos = $calc->valores_energia_usuario_mensualizado(
                     $matriz,
@@ -74,87 +106,136 @@ class EmoncmsController extends Controller
                     $usuario
                 );
             }
-            // 🔥 SI ES MENSUAL → detalle horario
+            // 🔥 SI ES MENSUAL → solo la fila del mes (1 fila)
             else {
-                $datos = $calc->valores_energia_usuario(
+                $datos = $calc->valores_energia_usuario_mes(
                     $matriz,
                     $anio,
-                    'mensual',
                     $usuario,
                     $mes
                 );
             }
-            dd($datos);
 
-
-            return Pdf::loadView('pdf.report_usuario', [
-                'consumos'     => $datos['consumos'],
-                'nombre'       => $usuario,
-                'anio'         => $anio,
-                'mes'          => $mes ?? null,
-                'identificador'=> $identificador
-            ])->download("informe_{$usuario}_{$anio}.pdf");
+            try {
+                $mesInt = (int)$mes;
+                $nombreMes = ($mesInt > 0 && $mesInt <= 12) ? \Carbon\Carbon::create()->month($mesInt)->translatedFormat('F') : '';
+                $filename = ($mesInt == 0)
+                    ? "informe_{$usuario}_{$anio}.pdf"
+                    : "informe_{$usuario}_{$anio}_{$mesInt}_{$nombreMes}.pdf";
+                
+                return Pdf::loadView('pdf.report_usuario', [
+                    'consumos'     => $datos['consumos'],
+                    'nombre'       => $usuario,
+                    'anio'         => $anio,
+                    'mes'          => $mes ?? null,
+                    'identificador'=> $identificador
+                ])->download($filename);
+            } catch (\Exception $pdfError) {
+                Log::error('Error en la generación del PDF', [
+                    'mensaje' => $pdfError->getMessage(),
+                    'código' => $pdfError->getCode(),
+                    'archivo' => $pdfError->getFile(),
+                    'línea' => $pdfError->getLine(),
+                    'usuario' => $usuario,
+                    'año' => $anio,
+                    'mes' => $mes
+                ]);
+                return response()->json([
+                    'error' => 'Error al generar el PDF. Por favor, intente nuevamente.',
+                    'detalles' => $pdfError->getMessage()
+                ], 500);
+            }
 
         } catch (\Exception $e) {
-            return $e->getMessage();
+            Log::error('Error en generación de informe', [
+                'mensaje' => $e->getMessage(),
+                'código' => $e->getCode(),
+                'archivo' => $e->getFile(),
+                'línea' => $e->getLine(),
+                'usuario' => $usuario,
+                'año' => $anio
+            ]);
+            return response()->json([
+                'error' => 'Error al procesar los datos del informe.',
+                'detalles' => $e->getMessage()
+            ], 500);
         }
     }
 
 
-    public function valores_energia_usuario_graf($matriz, $anio, $identificador, $nombre, $mes = null)
+    public function valores_energia_usuario_mensualizado(Request $request)
     {
+
+        $request->validate([
+            'usuario' => 'required|string',
+            'anio'    => 'required|integer',
+            'mes'     => 'nullable|integer|min:1|max:12',
+        ]);
+
         $emon = new Emoncms();
+        $calc = new Calc();
 
-        // Inicializar datos para el usuario específico
-        $resultado = [
-            'id' => null,
-            'cups' => $nombre,
-            'autoconsumida' => [],
-            'importada' => [],
-            'exportada' => []
-        ];
+        try {
+            $matriz = $emon->obtener_matriz_usuarios(
+                config('services.emoncms.url'),
+                ['id', 'name', 'tag']
+            );
 
-        // Filtrar solo los items del usuario elegido
-        $feedsUsuario = array_filter($matriz, function($item) use ($nombre) {
-            return $item['tag'] === $nombre;
-        });
+            $consumo = $calc->calcularEnergiaUsuario(
+                $matriz,
+                $request->usuario,
+                $request->anio,
+                $request->mes
+            );
+            \Carbon\Carbon::setLocale('es');
 
-        foreach ($feedsUsuario as $feed) {
-
-            $tipo = $feed['name'];   // autoconsumed | imported | exported
-            $id   = $feed['id'];
-
-            // Guardamos el ID la primera vez
-            if ($resultado['id'] === null) {
-                $resultado['id'] = $id;
+            try {
+                return Pdf::loadView('pdf.report_usuario', [
+                    'consumos' => [$consumo],
+                    'nombre'   => $request->usuario,
+                    'anio'     => $request->anio,
+                    'mes'      => $request->mes,
+                    'identificador' => $request->mes ? 'mensual' : 'anual'
+                ])->download(
+                    $request->mes
+                        ? "informe_{$request->usuario}_{$request->anio}_{$request->mes}.pdf"
+                        : "informe_{$request->usuario}_{$request->anio}.pdf"
+                );
+            } catch (\Exception $pdfError) {
+                Log::error('Error en generación de PDF - valores_energia_usuario_mensualizado', [
+                    'mensaje' => $pdfError->getMessage(),
+                    'código' => $pdfError->getCode(),
+                    'archivo' => $pdfError->getFile(),
+                    'línea' => $pdfError->getLine(),
+                    'usuario' => $request->usuario,
+                    'año' => $request->anio,
+                    'mes' => $request->mes
+                ]);
+                return response()->json([
+                    'error' => 'Error al generar el PDF. Por favor, intente nuevamente.',
+                    'detalles' => $pdfError->getMessage()
+                ], 500);
             }
-
-            // Obtener datos según tipo
-            $datosEnergia = ($identificador === "anual")
-                ? $emon->obtener_energia_usuario($id, $anio)
-                : $emon->obtener_energia_usuario($id, $anio, $mes);
-
-            // Guardar según tipo
-            if ($tipo === "autoconsumed") {
-                $resultado['autoconsumida'] = $datosEnergia;
-            }
-
-            if ($tipo === "imported") {
-                $resultado['importada'] = $datosEnergia;
-            }
-
-            if ($tipo === "exported") {
-                $resultado['exportada'] = $datosEnergia;
-            }
+        } catch (\Exception $e) {
+            Log::error('Error en valores_energia_usuario_mensualizado', [
+                'mensaje' => $e->getMessage(),
+                'código' => $e->getCode(),
+                'archivo' => $e->getFile(),
+                'línea' => $e->getLine(),
+                'usuario' => $request->usuario,
+                'año' => $request->anio
+            ]);
+            return response()->json([
+                'error' => 'Error al procesar los datos del informe.',
+                'detalles' => $e->getMessage()
+            ], 500);
         }
-
-        return [
-            'consumos' => [$resultado],
-            'nombre'   => $nombre
-        ];
     }
 
-    public function valores_energia_usuario(
+    // MÉTODOS NO UTILIZADOS ACTUALMENTE
+
+
+    /*public function valores_energia_usuario(
     array $matriz,
     int $anio,
     string $identificador,
@@ -229,50 +310,88 @@ class EmoncmsController extends Controller
         }
 
         return $resultadoAnual;
-    }
+    }*/
 
-    public function valores_energia_usuario_mensualizado(
-        array $matriz,
-        int $anio,
-        string $nombre
-    ) 
+    /*public function usuarioMensual(Request $request)
+    {
+        $request->validate([
+            'usuario' => 'required|string',
+            'anio'    => 'required|integer',
+            'mes'     => 'required|integer|min:1|max:12',
+        ]);
+
+        $emon = new Emoncms();
+        $calc = new Calc();
+
+        $matriz = $emon->obtener_matriz_usuarios(
+            config('services.emoncms.url'),
+            ['id', 'name', 'tag']
+        );
+
+        $datos = $calc->valores_energia_usuario_mensualizado(
+            $matriz,
+            $request->anio,
+            $request->mes,
+            $request->usuario
+        );
+
+        return Pdf::loadView('pdf.report_usuario', $datos)
+            ->download(
+                "informe_{$request->usuario}_{$request->anio}_{$request->mes}.pdf"
+            );
+    }*/
+
+    /*public function valores_energia_usuario_graf($matriz, $anio, $identificador, $nombre, $mes = null)
     {
         $emon = new Emoncms();
 
-        $feedsUsuario = array_filter($matriz, fn($i) => $i['tag'] === $nombre);
+        // Inicializar datos para el usuario específico
+        $resultado = [
+            'id' => null,
+            'cups' => $nombre,
+            'autoconsumida' => [],
+            'importada' => [],
+            'exportada' => []
+        ];
 
-        $resultado = [];
+        // Filtrar solo los items del usuario elegido
+        $feedsUsuario = array_filter($matriz, function($item) use ($nombre) {
+            return $item['tag'] === $nombre;
+        });
 
-        for ($mes = 1; $mes <= 12; $mes++) {
+        foreach ($feedsUsuario as $feed) {
 
-            $fila = [
-                'mes' => $mes,
-                'autoconsumida' => 0,
-                'importada' => 0,
-                'exportada' => 0
-            ];
+            $tipo = $feed['name'];   // autoconsumed | imported | exported
+            $id   = $feed['id'];
 
-            foreach ($feedsUsuario as $feed) {
-                $valor = $emon->obtener_dato_temporal($feed['id'], $anio, $mes);
-
-                if ($feed['name'] === 'autoconsumed') {
-                    $fila['autoconsumida'] = $valor;
-                }
-                if ($feed['name'] === 'imported') {
-                    $fila['importada'] = $valor;
-                }
-                if ($feed['name'] === 'exported') {
-                    $fila['exportada'] = $valor;
-                }
+            // Guardamos el ID la primera vez
+            if ($resultado['id'] === null) {
+                $resultado['id'] = $id;
             }
 
-            $resultado[] = $fila;
+            // Obtener datos según tipo
+            $datosEnergia = ($identificador === "anual")
+                ? $emon->obtener_energia_usuario($id, $anio)
+                : $emon->obtener_energia_usuario($id, $anio, $mes);
+
+            // Guardar según tipo
+            if ($tipo === "autoconsumed") {
+                $resultado['autoconsumida'] = $datosEnergia;
+            }
+
+            if ($tipo === "imported") {
+                $resultado['importada'] = $datosEnergia;
+            }
+
+            if ($tipo === "exported") {
+                $resultado['exportada'] = $datosEnergia;
+            }
         }
 
         return [
-            'nombre' => $nombre,
-            'anio' => $anio,
-            'consumos' => $resultado
+            'consumos' => [$resultado],
+            'nombre'   => $nombre
         ];
-    }
+    }*/
+
 }

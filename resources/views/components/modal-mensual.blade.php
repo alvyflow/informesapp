@@ -17,6 +17,7 @@ $maxWidth = [
 <div
     x-data="{
         show: @js($show),
+        usuarioSeleccionado: null,
         focusables() {
             // All focusable element types...
             let selector = 'a, button, input:not([type=\'hidden\']), textarea, select, details, [tabindex]:not([tabindex=\'-1\'])'
@@ -39,7 +40,14 @@ $maxWidth = [
             document.body.classList.remove('overflow-y-hidden');
         }
     })"
-    x-on:open-modal.window="$event.detail == '{{ $name }}' ? show = true : null"
+    x-on:open-modal.window="
+        if ($event.detail == '{{ $name }}') {
+            show = true;
+        } else if ($event.detail.name === '{{ $name }}') {
+            usuarioSeleccionado = $event.detail.usuario;
+            show = true;
+        }
+    "
     x-on:close-modal.window="$event.detail == '{{ $name }}' ? show = false : null"
     x-on:close.stop="show = false"
     x-on:keydown.escape.window="show = false"
@@ -75,7 +83,7 @@ $maxWidth = [
         {{ $slot }}
         <div class="p-6">
             <form
-                action="{{ route('report-usuario-anual') }}"
+                action="{{ route('report-usuario-mensual') }}" 
                 method="POST"
                 class="space-y-4"
             >
@@ -114,6 +122,7 @@ $maxWidth = [
                         required
                         min="2020"
                         max="2080"
+                        placeholder="2026"
                         class="mt-1 w-full rounded-md border-gray-300 shadow-sm"
                     >
                 </div>

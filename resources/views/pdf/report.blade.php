@@ -96,7 +96,6 @@
         <table>
             <thead>
                 <tr>
-                    <th>ID</th>
                     <th>CUPS</th>
                     <th>Autoconsumida</th>
                     <th>Importada</th>
@@ -106,7 +105,6 @@
             <tbody>
                 @foreach ($consumos as $consumo)
                 <tr>
-                    <td>{{ $consumo["id"] }}</td>
                     <td>{{ $consumo["cups"] }}</td>
                     <td>{{ number_format($consumo["autoconsumida"], 2) }}</td>
                     <td>{{ number_format($consumo["importada"], 2) }}</td>
@@ -114,12 +112,19 @@
                 </tr>
                 @endforeach
             </tbody>
+            <tfoot>
+                <tr>
+                    <th>Total</th>
+                    <th>{{ number_format(collect($consumos)->sum('autoconsumida'), 2) }}</th>
+                    <th>{{ number_format(collect($consumos)->sum('importada'), 2) }}</th>
+                    <th>{{ number_format(collect($consumos)->sum('exportada'), 2) }}</th>
+                </tr>
+            </tfoot>
         </table>
 
         <!-- Footer -->
         <div class="footer">
-            <p>Informe generado el 10 de octubre de 2023</p>
+            Informe generado el {{ now()->format('d/m/Y') }}
         </div>
-    </div>
-</body>
+    </body>
 </html>

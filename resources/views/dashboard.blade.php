@@ -35,14 +35,19 @@
                                     <!-- Añadido text-center -->
                                     <td class="px-6 py-4 whitespace-nowrap">{{ $dato }}</td>
                                     <td class="px-6 py-4 whitespace-nowrap text-center">
-                                        <x-secondary-button x-data="{ usuario: '{{ $dato }}' }" x-on:click.prevent="$dispatch('open-modal', 'informe-usuario-mensual')">
+                                        <x-secondary-button x-data="{ usuario: '{{ $dato }}' }" x-on:click.prevent="$dispatch('open-modal', { name: 'informe-usuario-mensual', usuario: usuario })">
                                             Informe Mensual
                                         </x-secondary-button>
                                     </td>
                                     <td class="px-6 py-4 whitespace-nowrap text-center">
-                                        <x-secondary-button x-data="{ usuario: '{{ $dato }}' }" x-on:click.prevent="$dispatch('open-modal', 'informe-usuario-anual')">
+                                        <x-secondary-button
+                                            x-on:click.prevent="$dispatch('open-modal', {
+                                                name: 'informe-usuario-anual',
+                                                usuario: '{{ $dato }}'
+                                            })">
                                             Informe Anual
                                         </x-secondary-button>
+
                                     </td>
                                 </tr>
                             @endforeach

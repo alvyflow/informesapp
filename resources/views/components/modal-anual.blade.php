@@ -17,7 +17,7 @@ $maxWidth = [
 <div
     x-data="{
         show: @js($show),
-        
+        usuarioSeleccionado: null,
         focusables() {
             // All focusable element types...
             let selector = 'a, button, input:not([type=\'hidden\']), textarea, select, details, [tabindex]:not([tabindex=\'-1\'])'
@@ -40,7 +40,12 @@ $maxWidth = [
             document.body.classList.remove('overflow-y-hidden');
         }
     })"
-    x-on:open-modal.window="$event.detail == '{{ $name }}' ? show = true : null"
+    x-on:open-modal.window="
+        if ($event.detail.name === '{{ $name }}') {
+            usuarioSeleccionado = $event.detail.usuario;
+            show = true;
+        }
+    "
     x-on:close-modal.window="$event.detail == '{{ $name }}' ? show = false : null"
     x-on:close.stop="show = false"
     x-on:keydown.escape.window="show = false"
@@ -84,7 +89,7 @@ $maxWidth = [
                 @csrf
 
                 <input type="hidden" name="mes" value="0">
-                
+                <input type="hidden" name="usuario" x-bind:value="usuarioSeleccionado">
 
                 <div class="mb-3">
                     <label class="text-sm font-medium text-gray-700">
@@ -96,6 +101,7 @@ $maxWidth = [
                         required
                         min="2020"
                         max="2080"
+                        placeholder="2026" 
                         class="mt-1 w-full rounded-md border-gray-300 shadow-sm"
                     >
                 </div>

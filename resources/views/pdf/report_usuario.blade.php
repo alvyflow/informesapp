@@ -7,57 +7,57 @@
     <style>
         body {
             font-family: Arial, sans-serif;
-            font-size: 12px;
+            font-size: 11px;
             color: #333;
             margin: 0;
-            padding: 10px;
+            padding: 5px;
         }
 
         .container {
-            width: 100%;
-            max-width: 793px;
-            margin: auto;
+            width: 90%;
+            max-width: 700px;
+            margin: 0 auto;
             background: #f9f9f9;
-            padding: 15px;
+            padding: 12px;
             border: 1px solid #ddd;
             border-radius: 8px;
         }
 
         .client-card {
             background: #fff;
-            padding: 15px;
+            padding: 12px;
             border-radius: 8px;
             border: 1px solid #ddd;
-            margin-bottom: 20px;
+            margin-bottom: 15px;
         }
 
         .client-card h2 {
-            margin: 0 0 10px;
+            margin: 0 0 8px;
             color: #007bff;
-            font-size: 16px;
+            font-size: 14px;
+        }
+
+        .client-card p {
+            margin: 4px 0;
+            font-size: 10px;
         }
 
         table {
             width: 100%;
             border-collapse: collapse;
             margin-top: 10px;
-            font-size: 11px;
+            font-size: 10px;
         }
 
         th, td {
-            padding: 8px;
+            padding: 6px 4px;
             border-bottom: 1px solid #ddd;
-            text-align: right;
+            text-align: center;
         }
 
         th {
             background: #007bff;
             color: #fff;
-            text-align: center;
-        }
-
-        td:first-child, th:first-child {
-            text-align: left;
         }
 
         tr:nth-child(even) {
@@ -100,34 +100,40 @@
             <th>Exportada (kWh)</th>
         </tr>
         </thead>
+            <tbody>
+                {{-- INFORME ANUAL --}}
+                @if($identificador === 'anual')
+                    @foreach($consumos as $fila)
+                        <tr>
+                            <td>{{ \Carbon\Carbon::create()->month($fila['mes'])->translatedFormat('F') }}</td>
+                            <td>{{ number_format($fila['autoconsumida'], 2) }}</td>
+                            <td>{{ number_format($fila['importada'], 2) }}</td>
+                            <td>{{ number_format($fila['exportada'], 2) }}</td>
+                        </tr>
+                    @endforeach
+                @endif
 
-        <tbody>
-        @foreach($consumos as $consumo)
 
-            {{-- INFORME MENSUAL --}}
-            @if($identificador === 'mensual')
+                {{-- INFORME MENSUAL --}}
+                @if($identificador === 'mensual')
+                    @foreach($consumos as $consumo)
+                        <tr>
+                            <td>{{ $consumo['cups'] }}</td>
+                            <td>{{ number_format($consumo['autoconsumida'], 2) }}</td>
+                            <td>{{ number_format($consumo['importada'], 2) }}</td>
+                            <td>{{ number_format($consumo['exportada'], 2) }}</td>
+                        </tr>
+                    @endforeach
+                @endif
+            </tbody>
+            <tfoot>
                 <tr>
-                    <td>{{ $consumo['cups'] }}</td>
-                    <td>{{ number_format($consumo['autoconsumida'], 2) }}</td>
-                    <td>{{ number_format($consumo['importada'], 2) }}</td>
-                    <td>{{ number_format($consumo['exportada'], 2) }}</td>
+                    <th>Total</th>
+                    <th>{{ number_format(collect($consumos)->sum('autoconsumida'), 2) }}</th>
+                    <th>{{ number_format(collect($consumos)->sum('importada'), 2) }}</th>
+                    <th>{{ number_format(collect($consumos)->sum('exportada'), 2) }}</th>
                 </tr>
-            @endif
-
-            {{-- INFORME ANUAL (POR MESES) --}}
-            @if($identificador === 'anual')
-                @for($m = 1; $m <= 12; $m++)
-                    <tr>
-                        <td>{{ \Carbon\Carbon::create()->month($m)->translatedFormat('F') }}</td>
-                        <td>{{ number_format($consumo['autoconsumida'][$m] ?? 0, 2) }}</td>
-                        <td>{{ number_format($consumo['importada'][$m] ?? 0, 2) }}</td>
-                        <td>{{ number_format($consumo['exportada'][$m] ?? 0, 2) }}</td>
-                    </tr>
-                @endfor
-            @endif
-
-        @endforeach
-        </tbody>
+            </tfoot>
     </table>
 
     <div class="footer">

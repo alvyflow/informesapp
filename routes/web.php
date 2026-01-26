@@ -17,8 +17,12 @@ Route::get('/results',[ViewController::class, 'results'])->name('results');
 Route::post('/informe-anual', [EmoncmsController::class, 'create_report_temporal'])->name('report-comunidad-anual');
 Route::post('/informe-mensual', [EmoncmsController::class, 'create_report_temporal'])->name('report-comunidad-mensual');
 
+
+
 // informes para usuario específico
-Route::post('/informe-usuario', [EmoncmsController::class, 'create_report_temporal_user'])->name('report-usuario-anual');
+Route::post('/informe-usuario', [EmoncmsController::class, 'create_report_temporal_user'])->name('report-usuario-anual')->middleware('throttle:5,1');
+Route::post('/informe-usuario-mensual', [EmoncmsController::class, 'create_report_temporal_user'])->name('report-usuario-mensual')->middleware('throttle:5,1');
+Route::post('/report/usuario',[EmoncmsController::class, 'valores_energia_usuario_mensualizado'])->name('report-usuario')->middleware('throttle:5,1');
 });
 
 Route::middleware('auth')->group(function () {
